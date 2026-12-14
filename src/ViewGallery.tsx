@@ -1,34 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Download } from 'lucide-react';
-import PasscodeGate from './components/PasscodeGate';
 import './index.css';
 
 export default function ViewGallery() {
   const [searchParams] = useSearchParams();
-  const [images, setImages] = useState<string[]>([]);
-  const [status, setStatus] = useState<'loading' | 'valid' | 'invalid'>('loading');
-  const [isUnlocked, setIsUnlocked] = useState(false);
 
-  const codeParam = searchParams.get('c');
-  const isAlreadyUnlocked = searchParams.get('unlocked') === '1';
-
-  useEffect(() => {
+  const { images, isValid } = useMemo(() => {
     const imgs = searchParams.get('imgs');
-    if (!imgs) { setStatus('invalid'); return; }
+    if (!imgs) return { images: [] as string[], isValid: false };
     try {
-      const decoded: string[] = JSON.parse(atob(imgs));
-      if (!Array.isArray(decoded) || decoded.length === 0) throw new Error();
-      setImages(decoded);
-      setStatus('valid');
+      const decoded: unknown = JSON.parse(atob(imgs));
+      if (!Array.isArray(decoded) || decoded.length === 0) {
+        return { images: [] as string[], isValid: false };
+      }
+      return { images: decoded.map(String), isValid: true };
     } catch {
-      setStatus('invalid');
+      return { images: [] as string[], isValid: false };
     }
-
-    if (!codeParam || isAlreadyUnlocked) {
-      setIsUnlocked(true);
-    }
-  }, [searchParams, codeParam, isAlreadyUnlocked]);
+  }, [searchParams]);
 
   const handleDownload = async (url: string, index: number) => {
     try {
@@ -50,7 +40,7 @@ export default function ViewGallery() {
     }
   };
 
-  if (status === 'invalid') {
+  if (!isValid) {
     return (
       <div className="app-container" style={{ marginTop: '10vh' }}>
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '4rem 2rem', gridTemplateColumns: '1fr' }}>
@@ -62,26 +52,13 @@ export default function ViewGallery() {
     );
   }
 
-  // Passcode gate check: only show if passcode required AND not already unlocked
-  if (codeParam && !isUnlocked && !isAlreadyUnlocked) {
-    return (
-      <PasscodeGate
-        expectedHash={codeParam}
-        designationType="gallery"
-        title="Protected Image Gallery"
-        subtitle="This gallery contains shared images. Enter the 4-digit code provided by the sender to view and download them."
-        onSuccess={() => setIsUnlocked(true)}
-      />
-    );
-  }
-
   return (
     <div className="app-container" style={{ marginTop: '5vh', paddingBottom: '4rem' }}>
       <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
         <h1 style={{ background: 'linear-gradient(to right, #818cf8, #c084fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontSize: '2.5rem' }}>
           Image Gallery
         </h1>
-        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>{images.length} image{images.length > 1 ? 's' : ''} unlocked via Passcode</p>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>{images.length} image{images.length > 1 ? 's' : ''} shared via RR QR</p>
 
         {/* Download All button */}
         <button

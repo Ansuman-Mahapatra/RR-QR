@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, AlertTriangle, Eye, ShieldOff, Download } from 'lucide-react';
-import PasscodeGate from './components/PasscodeGate';
 import './index.css';
 
 const STORAGE_PREFIX = 'rr_viewed_';
@@ -15,42 +14,10 @@ export default function ViewImage() {
   const [imageUrl, setImageUrl] = useState('');
   const [countdown, setCountdown] = useState(VIEW_DURATION_SEC);
   const [imageLoaded, setImageLoaded] = useState(false);
-  const [isUnlocked, setIsUnlocked] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const codeParam = searchParams.get('c');
   const modeParam = searchParams.get('m'); // 'v' = view-only, 'e' = expiring/download
   const isViewOnly = modeParam === 'v';
-  const isAlreadyUnlocked = searchParams.get('unlocked') === '1';
-
-  // Once unlocked (via passcode or direct from receiving), activate viewing / download
-  const handleUnlockSuccess = (imgSrc?: string) => {
-    setIsUnlocked(true);
-    const targetImg = imgSrc || imageUrl;
-
-    if (isViewOnly && targetImg) {
-      const storageKey = STORAGE_PREFIX + btoa(targetImg).slice(0, 32);
-      fetch('https://api.ipify.org?format=json')
-        .then(r => r.json())
-        .then(data => {
-          localStorage.setItem(storageKey, JSON.stringify({
-            ip: data.ip || 'unknown',
-            viewedAt: new Date().toISOString()
-          }));
-        })
-        .catch(() => {
-          localStorage.setItem(storageKey, JSON.stringify({
-            ip: 'unknown',
-            viewedAt: new Date().toISOString()
-          }));
-        })
-        .finally(() => {
-          setStatus('viewing');
-        });
-    } else {
-      setStatus('viewing');
-    }
-  };
 
   useEffect(() => {
     const img = searchParams.get('img');
@@ -78,13 +45,28 @@ export default function ViewImage() {
         setStatus('already_viewed');
         return;
       }
-    }
 
-    // If no passcode required or already unlocked from receiving screen
-    if (!codeParam || isAlreadyUnlocked) {
-      handleUnlockSuccess(decoded);
+      fetch('https://api.ipify.org?format=json')
+        .then(r => r.json())
+        .then(data => {
+          localStorage.setItem(storageKey, JSON.stringify({
+            ip: data.ip || 'unknown',
+            viewedAt: new Date().toISOString()
+          }));
+        })
+        .catch(() => {
+          localStorage.setItem(storageKey, JSON.stringify({
+            ip: 'unknown',
+            viewedAt: new Date().toISOString()
+          }));
+        })
+        .finally(() => {
+          setStatus('viewing');
+        });
+    } else {
+      setStatus('viewing');
     }
-  }, [searchParams, isViewOnly, codeParam, isAlreadyUnlocked]);
+  }, [searchParams, isViewOnly]);
 
   // Start countdown only AFTER image has fully loaded (view-only mode only)
   useEffect(() => {
@@ -112,8 +94,6 @@ export default function ViewImage() {
     document.addEventListener('contextmenu', block);
     return () => document.removeEventListener('contextmenu', block);
   }, [isViewOnly]);
-
-  // --- UI states ---
 
   if (status === 'invalid') {
     return (
@@ -160,23 +140,6 @@ export default function ViewImage() {
     );
   }
 
-  // Passcode gate check: only show if passcode is required AND not already unlocked
-  if (codeParam && !isUnlocked && !isAlreadyUnlocked) {
-    return (
-      <PasscodeGate
-        expectedHash={codeParam}
-        designationType={isViewOnly ? 'view' : 'download'}
-        title={isViewOnly ? 'View-Only Protected Image' : 'Protected Image Download'}
-        subtitle={
-          isViewOnly
-            ? 'This image is designated as View Only. Enter the 4-digit code to start your 10-second viewing window.'
-            : 'This image is designated for download. Enter the 4-digit code to unlock the download page.'
-        }
-        onSuccess={() => handleUnlockSuccess()}
-      />
-    );
-  }
-
   if (status === 'time_up') {
     return (
       <div className="app-container" style={{ marginTop: '10vh' }}>
@@ -216,7 +179,7 @@ export default function ViewImage() {
             Image Download
           </h1>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', padding: '0.4rem 1rem', borderRadius: '12px', marginTop: '0.5rem', background: 'rgba(16,185,129,0.1)', color: '#34d399' }}>
-            <Download size={14} /> Download Designation Unlocked
+            <Download size={14} /> Ready for Download
           </div>
         </div>
 

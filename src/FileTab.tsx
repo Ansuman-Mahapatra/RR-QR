@@ -1,10 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCodeStyling from 'qr-code-styling';
-import { Download, Loader2, Sparkles, Upload, FileText, X, Files } from 'lucide-react';
+import { Download, Loader2, Sparkles, Upload, FileText, X, Files, Hash } from 'lucide-react';
 import MultiFileTab from './MultiFileTab';
-import PinInputControl from './components/PinInputControl';
 import PinDisplayCard from './components/PinDisplayCard';
-import { generateRandomPin, hashPin, saveTransferRecord } from './utils/security';
+import { generateShareCode, saveTransferRecord } from './utils/security';
 import './index.css';
 
 interface FileTabProps {
@@ -20,10 +19,8 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
   const [encodedUrl, setEncodedUrl] = useState('');
   const [error, setError] = useState('');
 
-  // 4-Digit Passcode state - generated upon QR creation
-  const [pin, setPin] = useState('');
-  const [pinEnabled, setPinEnabled] = useState(true);
-  const [isCustomPin, setIsCustomPin] = useState(false);
+  // 6-Digit Share Code state - generated upon QR creation
+  const [shareCode, setShareCode] = useState('');
 
   const qrRef = useRef<HTMLDivElement>(null);
   const qrCode = useRef<QRCodeStyling | null>(null);
@@ -67,31 +64,20 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
       const filePageUrl = uploadData.data.downloadPage || `https://gofile.io/d/${uploadData.data.code}`;
       const currentDomain = window.location.origin;
 
-      // Dynamic PIN generated upon creation
-      let dynamicPin = '';
-      let codeHash = '';
-      if (pinEnabled) {
-        dynamicPin = (isCustomPin && pin.trim().length === 4) ? pin.trim() : generateRandomPin();
-        setPin(dynamicPin);
-        codeHash = await hashPin(dynamicPin);
-      } else {
-        setPin('');
-      }
+      const generatedCode = generateShareCode();
+      setShareCode(generatedCode);
 
-      const codeParam = codeHash ? `&c=${codeHash}` : '';
-      const finalQrUrl = `${currentDomain}/viewfile?f=${encodeURIComponent(filePageUrl)}&name=${encodeURIComponent(file.name)}${codeParam}`;
+      const finalQrUrl = `${currentDomain}/viewfile?f=${encodeURIComponent(filePageUrl)}&name=${encodeURIComponent(file.name)}`;
 
       setEncodedUrl(finalQrUrl);
 
-      if (dynamicPin) {
-        saveTransferRecord({
-          pin: dynamicPin,
-          url: finalQrUrl,
-          type: 'file',
-          title: file.name,
-          createdAt: Date.now(),
-        });
-      }
+      await saveTransferRecord({
+        code: generatedCode,
+        url: finalQrUrl,
+        type: 'file',
+        title: file.name,
+        createdAt: Date.now(),
+      });
 
       setIsGenerated(true);
     } catch (err: any) {
@@ -119,8 +105,8 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
   }, [isGenerated, encodedUrl, dotColor, bgColor]);
 
   const handleDownloadQR = () => {
-    const pinSuffix = pinEnabled && pin ? `-[PIN-${pin}]` : '';
-    qrCode.current?.download({ name: `RR-file-qr${pinSuffix}`, extension: 'png' });
+    const codeSuffix = shareCode ? `-[CODE-${shareCode}]` : '';
+    qrCode.current?.download({ name: `RR-file-qr${codeSuffix}`, extension: 'png' });
   };
 
   const formatSize = (bytes: number) => {
@@ -184,19 +170,13 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
               )}
             </div>
 
-            {/* Dynamic 4-Digit Passcode Control */}
-            <PinInputControl
-              pin={pin}
-              setPin={(newPin) => { setPin(newPin); setIsGenerated(false); }}
-              enabled={pinEnabled}
-              setEnabled={(val) => { setPinEnabled(val); setIsGenerated(false); }}
-              isCustom={isCustomPin}
-              setIsCustom={setIsCustomPin}
-              description="A 4-digit code will be generated upon creation to unlock the download page."
-            />
+            <div className="share-code-info-pill">
+              <Hash size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+              <span>A 6-digit share code will be generated automatically so recipients can download this file even without a camera.</span>
+            </div>
 
             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', lineHeight: 1.6, padding: '0.75rem 1rem', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', border: '1px solid var(--input-border)' }}>
-              📎 Whoever scans this QR will unlock a <strong style={{ color: 'var(--text-main)' }}>secure download page</strong> by giving the 4-digit passcode.
+              📎 Recipients can scan this QR or enter the 6-digit code to open the <strong style={{ color: 'var(--text-main)' }}>download page</strong> directly.
             </p>
 
             {error && (
@@ -209,7 +189,7 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
               disabled={isUploading || !file}
               style={{ width: '100%', opacity: (isUploading || !file) ? 0.7 : 1 }}>
               {isUploading
-                ? <><Loader2 size={20} className="spin" /> Uploading & Generating...</>
+                ? <><Loader2 size={20} className="spin" /> Uploading &amp; Generating...</>
                 : <><Sparkles size={20} /> Generate File QR</>}
             </button>
           </div>
@@ -225,7 +205,7 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
             {isUploading && (
               <div style={{ textAlign: 'center', color: 'var(--primary)', padding: '2rem' }}>
                 <Loader2 size={64} className="spin" style={{ marginBottom: '1rem' }} />
-                <p>Uploading & generating secure QR...</p>
+                <p>Uploading &amp; generating QR + 6-digit code...</p>
               </div>
             )}
             {isGenerated && (
@@ -234,16 +214,15 @@ export default function FileTab({ dotColor, bgColor }: FileTabProps) {
                   <div ref={qrRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }} />
                 </div>
 
-                {pinEnabled && pin && (
+                {shareCode && (
                   <PinDisplayCard
-                    pin={pin}
+                    code={shareCode}
                     designationType="file"
-                    note="Generated dynamically with this QR. Recipient must enter this code to download the file."
                   />
                 )}
 
                 <div style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981', padding: '0.5rem 1rem', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 500 }}>
-                  📎 Protected File — Scan & enter PIN to download
+                  📎 File ready for download
                 </div>
                 <button className="btn-primary" onClick={handleDownloadQR} style={{ background: '#10b981' }}>
                   <Download size={20} /> Download QR PNG

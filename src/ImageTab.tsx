@@ -1,10 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCodeStyling from 'qr-code-styling';
-import { Download, Clock, Loader2, Sparkles, Globe, Upload, Image as ImageIcon, Eye, X, Images } from 'lucide-react';
+import { Download, Clock, Loader2, Sparkles, Globe, Upload, Image as ImageIcon, Eye, X, Images, Hash } from 'lucide-react';
 import MultiImageTab from './MultiImageTab';
-import PinInputControl from './components/PinInputControl';
 import PinDisplayCard from './components/PinDisplayCard';
-import { generateRandomPin, hashPin, saveTransferRecord } from './utils/security';
+import { generateShareCode, saveTransferRecord } from './utils/security';
 import './index.css';
 
 interface ImageTabProps {
@@ -19,10 +18,8 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
   const [mode, setMode] = useState<'expiring' | 'viewonly'>('viewonly');
   const IMGBB_KEY = '1ee54d2dcc1b17afca1931ceed340d2f';
 
-  // 4-Digit Passcode state - generated upon QR creation
-  const [pin, setPin] = useState('');
-  const [pinEnabled, setPinEnabled] = useState(true);
-  const [isCustomPin, setIsCustomPin] = useState(false);
+  // 6-Digit Share Code state - generated upon QR creation
+  const [shareCode, setShareCode] = useState('');
 
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerated, setIsGenerated] = useState(false);
@@ -79,41 +76,25 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
       const hostedUrl = data.data.url;
       const currentDomain = window.location.origin;
 
-      // Dynamically generate code on creation
-      let dynamicPin = '';
-      let codeHash = '';
-      if (pinEnabled) {
-        dynamicPin = (isCustomPin && pin.trim().length === 4) ? pin.trim() : generateRandomPin();
-        setPin(dynamicPin);
-        codeHash = await hashPin(dynamicPin);
-      } else {
-        setPin('');
-      }
+      const generatedCode = generateShareCode();
+      setShareCode(generatedCode);
 
-      const codeParam = codeHash ? `&c=${codeHash}` : '';
-
-      let finalQrUrl = '';
-      if (mode === 'expiring') {
-        const timeMs = Date.now() + 24 * 60 * 60 * 1000;
-        setExpiryTime(timeMs);
-        finalQrUrl = `${currentDomain}/view?img=${encodeURIComponent(hostedUrl)}&e=${timeMs}&m=e${codeParam}`;
-      } else {
-        const timeMs = Date.now() + 24 * 60 * 60 * 1000;
-        setExpiryTime(timeMs);
-        finalQrUrl = `${currentDomain}/view?img=${encodeURIComponent(hostedUrl)}&e=${timeMs}&m=v${codeParam}`;
-      }
+      const timeMs = Date.now() + 24 * 60 * 60 * 1000;
+      setExpiryTime(timeMs);
+      const finalQrUrl =
+        mode === 'expiring'
+          ? `${currentDomain}/view?img=${encodeURIComponent(hostedUrl)}&e=${timeMs}&m=e`
+          : `${currentDomain}/view?img=${encodeURIComponent(hostedUrl)}&e=${timeMs}&m=v`;
 
       setEncodedUrl(finalQrUrl);
 
-      if (dynamicPin) {
-        saveTransferRecord({
-          pin: dynamicPin,
-          url: finalQrUrl,
-          type: 'image',
-          title: imageFile.name,
-          createdAt: Date.now(),
-        });
-      }
+      await saveTransferRecord({
+        code: generatedCode,
+        url: finalQrUrl,
+        type: 'image',
+        title: imageFile.name,
+        createdAt: Date.now(),
+      });
 
       setIsGenerated(true);
     } catch (err: any) {
@@ -153,8 +134,8 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
   }, [isGenerated, encodedUrl, dotColor, bgColor]);
 
   const handleDownload = () => {
-    const pinSuffix = pinEnabled && pin ? `-[PIN-${pin}]` : '';
-    qrCode.current?.download({ name: `RR-image-qr${pinSuffix}`, extension: 'png' });
+    const codeSuffix = shareCode ? `-[CODE-${shareCode}]` : '';
+    qrCode.current?.download({ name: `RR-image-qr${codeSuffix}`, extension: 'png' });
   };
 
   const formattedTime = expiryTime
@@ -238,20 +219,14 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
               )}
             </div>
 
-            {/* Dynamic 4-Digit Passcode Control */}
-            <PinInputControl
-              pin={pin}
-              setPin={(newPin) => { setPin(newPin); setIsGenerated(false); }}
-              enabled={pinEnabled}
-              setEnabled={(val) => { setPinEnabled(val); setIsGenerated(false); }}
-              isCustom={isCustomPin}
-              setIsCustom={setIsCustomPin}
-              description={
-                mode === 'viewonly'
-                  ? 'A 4-digit code will be generated upon creation to unlock the 10s viewing window.'
-                  : 'A 4-digit code will be generated upon creation to unlock the download button.'
-              }
-            />
+            <div className="share-code-info-pill">
+              <Hash size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+              <span>
+                {mode === 'viewonly'
+                  ? 'A 6-digit share code will be generated alongside the QR for camera-free 10s viewing.'
+                  : 'A 6-digit share code will be generated alongside the QR for camera-free download.'}
+              </span>
+            </div>
 
             {error && (
               <div style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', padding: '0.75rem 1rem', borderRadius: '10px', fontSize: '0.9rem' }}>
@@ -266,7 +241,7 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
               style={{ width: '100%', opacity: (isUploading || !imageFile) ? 0.7 : 1 }}
             >
               {isUploading ? (
-                <><Loader2 size={20} className="spin" /> Uploading & Generating...</>
+                <><Loader2 size={20} className="spin" /> Uploading &amp; Generating...</>
               ) : (
                 <><Sparkles size={20} /> Generate Image QR</>
               )}
@@ -285,7 +260,7 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
             {isUploading && (
               <div style={{ textAlign: 'center', color: 'var(--primary)', padding: '2rem' }}>
                 <Loader2 size={64} className="spin" style={{ marginBottom: '1rem' }} />
-                <p>Uploading image & generating secure QR...</p>
+                <p>Uploading image &amp; generating QR + 6-digit code...</p>
               </div>
             )}
 
@@ -295,16 +270,11 @@ export default function ImageTab({ dotColor, bgColor }: ImageTabProps) {
                   <div ref={qrRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }} />
                 </div>
 
-                {pinEnabled && pin && (
+                {shareCode && (
                   <PinDisplayCard
-                    pin={pin}
+                    code={shareCode}
                     designationType={mode === 'viewonly' ? 'view' : 'download'}
                     customDesignation={mode === 'viewonly' ? 'View Only (10s)' : 'Permanent Download'}
-                    note={
-                      mode === 'viewonly'
-                        ? 'Generated dynamically. Recipient must enter this code to unlock the one-time 10s viewing window.'
-                        : 'Generated dynamically. Recipient must enter this code to unlock the image download.'
-                    }
                   />
                 )}
 

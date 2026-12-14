@@ -1,4 +1,4 @@
-import { Send, QrCode, ShieldCheck, Zap, Lock, Sparkles, ArrowRight, Eye, Files, ExternalLink } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Zap, Hash, Sparkles, ArrowRight, Eye, Files, ExternalLink } from 'lucide-react';
 
 interface WelcomeScreenProps {
   onSelectSend: () => void;
@@ -45,7 +45,7 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
           Free QR Code Generator <span className="gradient-text">Online</span>
         </h1>
         <p className="welcome-tagline">
-          Create custom circular QR codes for links, images, and files with optional 4-digit passcode security, or scan and unlock shared content in seconds.
+          Create custom circular QR codes for links, images, and files, or receive shared content using your camera, a photo, or a 6-digit share code.
         </p>
       </div>
 
@@ -63,13 +63,13 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
           <h2 className="card-title">Send &amp; Generate QR</h2>
           <p className="card-description">
             Generate customized circular QR codes for URLs, single/multi images, or file bundles.
-            A secure 4-digit code is dynamically created when you generate the QR.
+            A 6-digit share code is created automatically alongside every QR.
           </p>
 
           <ul className="card-feature-list">
             <li>
               <Zap size={14} />
-              <span>4-digit code generated dynamically on creation</span>
+              <span>6-digit code generated automatically on creation</span>
             </li>
             <li>
               <Eye size={14} />
@@ -98,8 +98,8 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
 
           <h2 className="card-title">Scan &amp; Receive Content</h2>
           <p className="card-description">
-            Access protected content shared with you. Scan directly from your device camera,
-            select an image from your gallery, or unlock directly using the 4-digit passcode.
+            Open content shared with you. Scan directly from your device camera,
+            select an image from your gallery, or enter the 6-digit code if your camera isn&apos;t working.
           </p>
 
           <ul className="card-feature-list">
@@ -112,8 +112,8 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
               <span>Instant photo &amp; screenshot QR reader</span>
             </li>
             <li>
-              <Lock size={14} />
-              <span>4-digit passcode direct unlock</span>
+              <Hash size={14} />
+              <span>6-digit code access (no camera needed)</span>
             </li>
           </ul>
 
@@ -127,16 +127,16 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
       {/* Trust & Features Footer */}
       <div className="welcome-footer-features">
         <div className="footer-feature-item">
-          <ShieldCheck size={18} style={{ color: '#10b981' }} />
-          <span>4-Digit Salted SHA-256 Passcodes</span>
+          <Hash size={18} style={{ color: '#10b981' }} />
+          <span>6-Digit Camera-Free Share Codes</span>
         </div>
         <div className="footer-feature-item">
-          <Lock size={18} style={{ color: '#818cf8' }} />
+          <ShieldCheck size={18} style={{ color: '#818cf8' }} />
           <span>Zero Account Registration</span>
         </div>
         <div className="footer-feature-item">
           <Zap size={18} style={{ color: '#f59e0b' }} />
-          <span>Client-Side Dynamic Encoding</span>
+          <span>Instant QR Scanning &amp; Sharing</span>
         </div>
       </div>
 
@@ -146,7 +146,7 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
           How <span className="gradient-text">RR QR</span> Works
         </h2>
         <p className="info-section-subtitle">
-          RR QR is a free web-based QR code generator and scanner designed for rapid, secure peer-to-peer sharing. Here is how you can generate and receive content:
+          RR QR is a free web-based QR code generator and scanner designed for rapid peer-to-peer sharing. Here is how you can generate and receive content:
         </p>
 
         <div className="info-steps-grid">
@@ -160,9 +160,9 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
 
           <div className="info-step-card">
             <div className="step-num">2</div>
-            <h3 className="step-title">Customize &amp; Secure</h3>
+            <h3 className="step-title">Customize &amp; Choose Mode</h3>
             <p className="step-desc">
-              Personalize your QR code with custom dot and background colors. Optionally protect access using a dynamically generated 4-digit passcode with salted SHA-256 verification.
+              Personalize your QR code with custom dot and background colors and pick your sharing mode. Every generated QR is paired with a unique 6-digit share code.
             </p>
           </div>
 
@@ -176,9 +176,9 @@ export default function WelcomeScreen({ onSelectSend, onSelectReceive }: Welcome
 
           <div className="info-step-card">
             <div className="step-num">4</div>
-            <h3 className="step-title">Scan or Unlock</h3>
+            <h3 className="step-title">Scan or Enter Code</h3>
             <p className="step-desc">
-              Recipients can open content by scanning directly using their device camera, uploading a screenshot/photo QR code, or entering the matching 4-digit security code.
+              Recipients can open content directly by scanning with their device camera, uploading a screenshot/photo QR code, or entering the 6-digit code if they cannot scan.
             </p>
           </div>
         </div>

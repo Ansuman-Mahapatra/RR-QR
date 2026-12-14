@@ -1,14 +1,14 @@
-import { useState, useRef, useEffect } from 'react';
-import { Camera, Image as ImageIcon, Lock, ArrowLeft, RefreshCw, AlertCircle, CheckCircle2, ExternalLink, QrCode, Upload } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { Camera, Image as ImageIcon, Hash, ArrowLeft, RefreshCw, AlertCircle, CheckCircle2, ExternalLink, QrCode, Upload, Loader2 } from 'lucide-react';
 import jsQR from 'jsqr';
-import { getTransferByPin, getAllTransfers, type TransferRecord } from '../utils/security';
+import { getTransferByCode, getAllTransfers, type TransferRecord } from '../utils/security';
 
 interface ReceiveScreenProps {
   onBack: () => void;
 }
 
 export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
-  const [activeTab, setActiveTab] = useState<'camera' | 'photo' | 'pin'>('camera');
+  const [activeTab, setActiveTab] = useState<'camera' | 'photo' | 'code'>('camera');
 
   // Camera state
   const [cameraActive, setCameraActive] = useState(false);
@@ -21,11 +21,12 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
   const [photoError, setPhotoError] = useState('');
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
 
-  // PIN state
-  const [pinDigits, setPinDigits] = useState<string[]>(['', '', '', '']);
-  const [pinMatchedTransfer, setPinMatchedTransfer] = useState<TransferRecord | null>(null);
-  const [pinSearchError, setPinSearchError] = useState('');
-  const [recentTransfers, setRecentTransfers] = useState<TransferRecord[]>([]);
+  // 6-Digit Code state
+  const [codeDigits, setCodeDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [matchedTransfer, setMatchedTransfer] = useState<TransferRecord | null>(null);
+  const [codeSearchError, setCodeSearchError] = useState('');
+  const [isLookingUpCode, setIsLookingUpCode] = useState(false);
+  const [recentTransfers] = useState<TransferRecord[]>(() => getAllTransfers());
   const [isAutoRedirecting, setIsAutoRedirecting] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -33,35 +34,67 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
-  const pinRefs = [
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-  ];
+  const ref0 = useRef<HTMLInputElement>(null);
+  const ref1 = useRef<HTMLInputElement>(null);
+  const ref2 = useRef<HTMLInputElement>(null);
+  const ref3 = useRef<HTMLInputElement>(null);
+  const ref4 = useRef<HTMLInputElement>(null);
+  const ref5 = useRef<HTMLInputElement>(null);
+  const codeRefs = [ref0, ref1, ref2, ref3, ref4, ref5];
 
-  useEffect(() => {
-    setRecentTransfers(getAllTransfers());
+  const stopCameraMedia = useCallback(() => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
   }, []);
 
-  // Stop camera when unmounting or switching tabs
-  useEffect(() => {
-    if (activeTab !== 'camera' && cameraActive) {
-      stopCamera();
-    }
-    if (activeTab === 'camera') {
-      startCamera();
-    }
-    return () => {
-      stopCamera();
-    };
-  }, [activeTab, cameraFacing]);
+  const stopCamera = useCallback(() => {
+    stopCameraMedia();
+    setCameraActive(false);
+  }, [stopCameraMedia]);
 
-  // Camera Management
-  const startCamera = async () => {
-    stopCamera();
+  const startCamera = useCallback(async () => {
+    stopCameraMedia();
     setCameraError('');
     setScannedResult(null);
+
+    const tick = () => {
+      if (!videoRef.current || !canvasRef.current || videoRef.current.readyState !== videoRef.current.HAVE_ENOUGH_DATA) {
+        animationFrameRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      if (ctx) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'dontInvert',
+        });
+
+        if (code && code.data) {
+          setScannedResult(code.data);
+          stopCamera();
+          return;
+        }
+      }
+
+      animationFrameRef.current = requestAnimationFrame(tick);
+    };
 
     try {
       const constraints: MediaStreamConstraints = {
@@ -80,57 +113,41 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
         videoRef.current.setAttribute('playsinline', 'true');
         await videoRef.current.play();
         setCameraActive(true);
-        scanCameraFrame();
+        tick();
       }
-    } catch (err: any) {
-      setCameraError(err.message || 'Unable to access camera. Please check permissions or upload a photo instead.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      setCameraError(message || 'Unable to access camera. Please use Select Photo or enter the 6-Digit Code instead.');
       setCameraActive(false);
     }
-  };
+  }, [cameraFacing, stopCamera, stopCameraMedia]);
 
-  const stopCamera = () => {
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraActive(false);
-  };
-
-  const scanCameraFrame = () => {
-    if (!videoRef.current || !canvasRef.current || videoRef.current.readyState !== videoRef.current.HAVE_ENOUGH_DATA) {
-      animationFrameRef.current = requestAnimationFrame(scanCameraFrame);
-      return;
+  // Manage camera & focus when switching tabs
+  useEffect(() => {
+    if (activeTab === 'camera') {
+      const timer = setTimeout(() => {
+        void startCamera();
+      }, 0);
+      return () => {
+        clearTimeout(timer);
+        stopCameraMedia();
+      };
     }
 
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-    if (ctx) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: 'dontInvert',
-      });
-
-      if (code && code.data) {
-        setScannedResult(code.data);
-        stopCamera();
-        return;
-      }
+    stopCameraMedia();
+    if (activeTab === 'code') {
+      const timer = setTimeout(() => ref0.current?.focus(), 100);
+      return () => clearTimeout(timer);
     }
+    return undefined;
+  }, [activeTab, startCamera, stopCameraMedia]);
 
-    animationFrameRef.current = requestAnimationFrame(scanCameraFrame);
+  const handleTabSwitch = (nextTab: 'camera' | 'photo' | 'code') => {
+    if (nextTab !== 'camera') {
+      setCameraActive(false);
+    }
+    setActiveTab(nextTab);
+    setScannedResult(null);
   };
 
   const toggleCameraFacing = () => {
@@ -171,7 +188,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
         if (code && code.data) {
           setScannedResult(code.data);
         } else {
-          setPhotoError('No QR code detected in this photo. Please make sure the code is clear and try again.');
+          setPhotoError('No QR code detected in this photo. Please make sure the code is clear or enter the 6-digit code instead.');
         }
       };
       img.onerror = () => {
@@ -183,75 +200,81 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
     reader.readAsDataURL(file);
   };
 
-  // 4-Digit PIN lookup
-  const handlePinInput = (index: number, val: string) => {
+  // 6-Digit Code lookup
+  const handleCodeInput = (index: number, val: string) => {
     const clean = val.replace(/\D/g, '');
-    const newDigits = [...pinDigits];
+    const newDigits = [...codeDigits];
     newDigits[index] = clean.slice(-1);
-    setPinDigits(newDigits);
-    setPinSearchError('');
-    setPinMatchedTransfer(null);
+    setCodeDigits(newDigits);
+    setCodeSearchError('');
+    setMatchedTransfer(null);
 
-    if (clean && index < 3) {
-      pinRefs[index + 1].current?.focus();
+    if (clean && index < 5) {
+      codeRefs[index + 1].current?.focus();
     }
 
     const full = newDigits.join('');
-    if (full.length === 4) {
-      lookupPin(full);
+    if (full.length === 6) {
+      lookupCode(full);
     }
   };
 
-  const handlePinKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !pinDigits[index] && index > 0) {
-      pinRefs[index - 1].current?.focus();
+  const handleCodeKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !codeDigits[index] && index > 0) {
+      codeRefs[index - 1].current?.focus();
+    }
+    if (e.key === 'Enter') {
+      const full = codeDigits.join('');
+      if (full.length === 6) {
+        lookupCode(full);
+      }
     }
   };
 
-  const handlePinPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+  const handleCodePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
     if (!pasted) return;
 
-    const newDigits = ['', '', '', ''];
+    const newDigits = ['', '', '', '', '', ''];
     for (let i = 0; i < pasted.length; i++) {
       newDigits[i] = pasted[i];
     }
-    setPinDigits(newDigits);
+    setCodeDigits(newDigits);
 
-    if (pasted.length === 4) {
-      lookupPin(pasted);
+    if (pasted.length === 6) {
+      codeRefs[5].current?.focus();
+      lookupCode(pasted);
     } else {
-      pinRefs[pasted.length]?.current?.focus();
+      codeRefs[pasted.length]?.current?.focus();
     }
   };
 
-  const lookupPin = (pin: string) => {
-    const match = getTransferByPin(pin);
-    if (match) {
-      setPinMatchedTransfer(match);
-      setPinSearchError('');
-      // Auto redirect seamlessly so user is never prompted for the code again
-      setIsAutoRedirecting(true);
-      setTimeout(() => {
-        navigateToResult(match.url, true);
-      }, 700);
-    } else {
-      setPinMatchedTransfer(null);
-      setPinSearchError(`No active transfer with PIN "${pin}" found on this device. If you have the QR code, scan it above with the Camera or Photo selector.`);
+  const lookupCode = async (code: string) => {
+    setIsLookingUpCode(true);
+    setCodeSearchError('');
+    setMatchedTransfer(null);
+
+    try {
+      const match = await getTransferByCode(code);
+      if (match) {
+        setMatchedTransfer(match);
+        setIsAutoRedirecting(true);
+        setTimeout(() => {
+          navigateToResult(match.url);
+        }, 650);
+      } else {
+        setCodeSearchError(`No active transfer found for code "${code}". Please check the 6-digit code and try again, or scan the QR with Camera / Select Photo.`);
+      }
+    } finally {
+      setIsLookingUpCode(false);
     }
   };
 
-  // When alreadyUnlocked is true (e.g. from 4-digit code tab), strip 'c' and set 'unlocked=1'
-  // so the destination page NEVER asks for the protected code a second time!
-  const navigateToResult = (targetUrl: string, alreadyUnlocked: boolean = false) => {
+  const navigateToResult = (targetUrl: string) => {
     if (!targetUrl) return;
     try {
       const parsed = new URL(targetUrl, window.location.origin);
-      if (alreadyUnlocked) {
-        parsed.searchParams.delete('c');
-        parsed.searchParams.set('unlocked', '1');
-      }
       if (parsed.origin === window.location.origin) {
         window.location.href = parsed.pathname + parsed.search;
       } else {
@@ -280,7 +303,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
             Receive Content
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', margin: 0 }}>
-            Scan via camera, upload a QR photo, or enter a 4-digit code
+            Scan via camera, upload a QR photo, or enter a 6-digit code
           </p>
         </div>
         <div style={{ width: '100px' }} />
@@ -291,7 +314,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
         <button
           type="button"
           className={`receive-tab-btn ${activeTab === 'camera' ? 'active' : ''}`}
-          onClick={() => { setActiveTab('camera'); setScannedResult(null); }}
+          onClick={() => handleTabSwitch('camera')}
         >
           <Camera size={18} />
           <span>From Camera</span>
@@ -299,18 +322,18 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
         <button
           type="button"
           className={`receive-tab-btn ${activeTab === 'photo' ? 'active' : ''}`}
-          onClick={() => { setActiveTab('photo'); setScannedResult(null); }}
+          onClick={() => handleTabSwitch('photo')}
         >
           <ImageIcon size={18} />
           <span>Select Photo</span>
         </button>
         <button
           type="button"
-          className={`receive-tab-btn ${activeTab === 'pin' ? 'active' : ''}`}
-          onClick={() => { setActiveTab('pin'); setScannedResult(null); }}
+          className={`receive-tab-btn ${activeTab === 'code' ? 'active' : ''}`}
+          onClick={() => handleTabSwitch('code')}
         >
-          <Lock size={18} />
-          <span>4-Digit Code</span>
+          <Hash size={18} />
+          <span>6-Digit Code</span>
         </button>
       </div>
 
@@ -332,7 +355,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
               type="button"
               className="btn-primary"
               style={{ flex: 1, padding: '0.85rem 1.5rem', fontSize: '1rem' }}
-              onClick={() => navigateToResult(scannedResult, false)}
+              onClick={() => navigateToResult(scannedResult)}
             >
               <ExternalLink size={18} />
               <span>Open Received Content</span>
@@ -385,7 +408,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '1.25rem', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '1.25rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="receive-action-btn"
@@ -402,9 +425,17 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
               <RefreshCw size={16} />
               <span>Flip Camera</span>
             </button>
+            <button
+              type="button"
+              className="receive-action-btn"
+              onClick={() => handleTabSwitch('code')}
+            >
+              <Hash size={16} />
+              <span>Use 6-Digit Code</span>
+            </button>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', marginTop: '1rem' }}>
-            Point your camera at the circular QR code. It will automatically detect and open.
+            Point your camera at the circular QR code. If your camera isn&apos;t working, switch to <strong>6-Digit Code</strong> above.
           </p>
         </div>
       )}
@@ -457,50 +488,59 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
         </div>
       )}
 
-      {/* METHOD 3: 4-DIGIT CODE ONLY */}
-      {activeTab === 'pin' && (
+      {/* METHOD 3: 6-DIGIT CODE ONLY (No Camera Needed) */}
+      {activeTab === 'code' && (
         <div className="glass-card receive-view-card">
-          <div style={{ textAlign: 'center', maxWidth: '440px', margin: '0 auto' }}>
+          <div style={{ textAlign: 'center', maxWidth: '480px', margin: '0 auto', width: '100%' }}>
             <div className="pin-receive-icon-wrap">
-              <Lock size={36} style={{ color: 'var(--primary)' }} />
+              <Hash size={36} style={{ color: 'var(--primary)' }} />
             </div>
             <h3 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-              Enter 4-Digit Passcode
+              Enter 6-Digit Share Code
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1.75rem', lineHeight: 1.5 }}>
-              Enter the 4-digit code provided by the sender. Your content will unlock directly without asking for the code again.
+              Unable to scan the QR code or using a device with a faulty camera? Enter the 6-digit code shared by the sender to open the content directly.
             </p>
 
-            {/* 4 Digit Inputs */}
+            {/* 6 Digit Inputs */}
             <div className="gate-inputs-container" style={{ margin: '0 auto 1.5rem auto' }}>
-              {pinDigits.map((digit, index) => (
+              {codeDigits.map((digit, index) => (
                 <input
                   key={index}
-                  ref={pinRefs[index]}
+                  ref={codeRefs[index]}
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
                   maxLength={1}
                   value={digit}
-                  onChange={(e) => handlePinInput(index, e.target.value)}
-                  onKeyDown={(e) => handlePinKeyDown(index, e)}
-                  onPaste={handlePinPaste}
+                  onChange={(e) => handleCodeInput(index, e.target.value)}
+                  onKeyDown={(e) => handleCodeKeyDown(index, e)}
+                  onPaste={handleCodePaste}
+                  disabled={isLookingUpCode}
                   className="gate-digit-input"
+                  aria-label={`Digit ${index + 1} of 6-digit share code`}
                 />
               ))}
             </div>
 
-            {/* Auto Redirecting Notice or Matched Transfer Card */}
-            {pinMatchedTransfer && (
+            {isLookingUpCode && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: 'var(--primary)', marginBottom: '1rem', fontSize: '0.95rem' }}>
+                <Loader2 size={18} className="spin" />
+                <span>Looking up transfer...</span>
+              </div>
+            )}
+
+            {/* Matched Transfer Card */}
+            {matchedTransfer && (
               <div className="matched-transfer-card" style={{ background: 'rgba(16, 185, 129, 0.1)', borderColor: 'rgba(16, 185, 129, 0.35)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <CheckCircle2 size={26} style={{ color: '#10b981', flexShrink: 0 }} />
                   <div style={{ textAlign: 'left', overflow: 'hidden' }}>
                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: '#34d399' }}>
-                      {isAutoRedirecting ? 'Code Verified! Unlocking...' : 'Code Verified!'}
+                      {isAutoRedirecting ? 'Code Found! Opening...' : 'Code Found!'}
                     </h4>
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      PIN: {pinMatchedTransfer.pin} • Opening {pinMatchedTransfer.type} directly
+                      Code: {matchedTransfer.code} • Opening {matchedTransfer.type} directly
                     </span>
                   </div>
                 </div>
@@ -509,7 +549,7 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
                   type="button"
                   className="btn-primary"
                   style={{ marginTop: '1rem', width: '100%', padding: '0.75rem', background: '#10b981' }}
-                  onClick={() => navigateToResult(pinMatchedTransfer.url, true)}
+                  onClick={() => navigateToResult(matchedTransfer.url)}
                 >
                   <ExternalLink size={16} />
                   <span>Open Content Directly</span>
@@ -517,10 +557,10 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
               </div>
             )}
 
-            {pinSearchError && (
+            {codeSearchError && (
               <div className="scanner-error-box" style={{ marginTop: '1rem', textAlign: 'left' }}>
                 <AlertCircle size={18} style={{ color: '#ef4444', flexShrink: 0 }} />
-                <p style={{ fontSize: '0.85rem', color: '#ef4444', margin: 0 }}>{pinSearchError}</p>
+                <p style={{ fontSize: '0.85rem', color: '#ef4444', margin: 0 }}>{codeSearchError}</p>
               </div>
             )}
           </div>
@@ -536,11 +576,11 @@ export default function ReceiveScreen({ onBack }: ReceiveScreenProps) {
                 {recentTransfers.slice(0, 4).map((item, idx) => (
                   <div
                     key={idx}
-                    onClick={() => navigateToResult(item.url, true)}
+                    onClick={() => navigateToResult(item.url)}
                     className="recent-transfer-item"
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                      <span className="recent-pin-tag">{item.pin}</span>
+                      <span className="recent-pin-tag">{item.code}</span>
                       <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>{item.title || `${item.type} transfer`}</span>
                     </div>
                     <ExternalLink size={16} style={{ color: 'var(--primary)' }} />

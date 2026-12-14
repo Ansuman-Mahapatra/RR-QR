@@ -1,6 +1,6 @@
-# Round QR - Smart & Secure Peer-to-Peer Transfer
+# Round QR (RR QR) - Peer-to-Peer QR Code Generator & Receiver
 
-A modern, dynamic QR code generator and receiver built with React and TypeScript. Transfer files, photos, and links with **animated Welcome interface**, **Send or Receive modes**, **dynamic 4-digit passcodes generated on creation**, and **multi-channel receiving (Camera scanner, Photo QR reader, and 4-Digit Code unlock)**.
+A modern, dynamic circular QR code generator and receiver built with React and TypeScript. Share links, photos, and files with an **animated Welcome interface**, **Send or Receive modes**, **automatic 6-digit share codes generated on creation**, and **multi-channel receiving (Camera scanner, Photo QR reader, and 6-Digit Code lookup for devices without a working camera)**.
 
 ---
 
@@ -8,40 +8,40 @@ A modern, dynamic QR code generator and receiver built with React and TypeScript
 
 ### 1. 🚀 Animated Welcome Screen
 - Interactive animated hero featuring a rotating holographic gradient ring and glowing "RR" badge.
-- Clean, intuitive split choice between **Send Content** and **Receive Content**.
+- Clean split choice between **Send & Generate QR** and **Scan & Receive Content**.
 
-### 2. 📤 Send Mode (Dynamic Code on QR Creation)
-- Create round QR codes for **URLs**, **Single/Multi Images**, and **Single/Multi Document Bundles**.
-- **Dynamic 4-Digit Passcode**: Unlike static codes, the 4-digit security code is **dynamically generated at the exact moment you click "Generate QR Code"** (with optional custom PIN support).
-- Real-time preview with stylized 4-digit code card `[ 4 ] [ 8 ] [ 2 ] [ 9 ]` and 1-click **Copy Code** button.
-- Downloaded QR PNG automatically includes the PIN in the filename (e.g. `RR-image-qr-[PIN-4829].png`).
+### 2. 📤 Send Mode (QR + 6-Digit Share Code)
+- Create custom circular QR codes for **URLs**, **Single/Multi Images**, and **Single/Multi Document Bundles**.
+- **Automatic 6-Digit Share Code**: Every generated QR code automatically generates a fresh 6-digit share code (`100000`–`999999`) so recipients who cannot scan QR codes (e.g., faulty camera) can access the exact same content.
+- Real-time preview with stylized 6-digit code card `[ 4 ] [ 8 ] [ 2 ] [ 9 ] [ 1 ] [ 7 ]` and 1-click **Copy 6-Digit Code** button.
+- Downloaded QR PNG automatically includes the share code in the filename (e.g. `RR-image-qr-[CODE-482917].png`).
 
-### 3. 📥 Receive Mode (3 Convenient Ways to Unlock)
+### 3. 📥 Receive Mode (3 Convenient Ways to Open Content)
 - **📷 Camera Scanner**:
   - Live viewfinder camera scanner using your device's camera.
   - Animated green laser scanline with target framing.
-  - Automatically identifies Round QR codes and opens the received content.
+  - Automatically decodes Round QR codes and opens the shared content directly.
 - **🖼️ Photo Selector**:
   - Upload or drop any screenshot or photo containing a QR code.
   - Client-side decoding powered by `jsQR` via HTML canvas.
-  - 1-click button to open and unlock the detected content.
-- **🔢 4-Digit Passcode Only**:
-  - Enter the 4-digit passcode directly on the keypad.
-  - Matches against active transfers on the device for instant opening.
-  - Displays recent transfers catalog for quick access.
+  - 1-click button to open the detected content.
+- **🔢 6-Digit Code (No Camera Needed)**:
+  - Designed for recipients who cannot scan QR codes or have a faulty camera.
+  - Enter the 6-digit share code directly on the keypad to look up and open the shared link, image, gallery, or file without scanning.
+  - Displays recent transfers on the device for quick access.
 
 ---
 
-## 🔐 Designation-Based Security System
+## 📦 Supported Sharing Modes
 
-When recipients open a QR code link, they are greeted with a sleek **4-Digit Passcode Gate** before anything is accessed:
+Scanning the QR code or entering the 6-digit share code opens the shared content directly according to the sender's selected mode:
 
-- **View-Only Designation (`/view?m=v`)**: Entering the 4-digit code begins a **10-second countdown window** with once-per-device restriction and anti-download protection, after which viewing permanently closes.
-- **Image Download Designation (`/view?m=e`)**: Entering the 4-digit code unlocks the download card and the **Download Image** button.
-- **File Download Designation (`/viewfile`)**: Entering the 4-digit code unlocks the file download card and the **Download File** button.
-- **Gallery Designation (`/gallery`)**: Entering the 4-digit code unlocks the multi-image gallery with **Download All** and individual image download buttons.
-- **File Bundle Designation (`/multifile`)**: Entering the 4-digit code unlocks the multi-document list and download buttons.
-- **Protected Link Designation (`/r`)**: Entering the 4-digit code verifies access and securely redirects to the destination URL.
+- **View-Only Image (`/view?m=v`)**: Opens a **10-second countdown window** with once-per-device restriction and anti-download protection, after which viewing permanently closes.
+- **Image Download (`/view?m=e`)**: Opens the download card with the **Download Image** button.
+- **File Download (`/viewfile`)**: Opens the file download card with the **Download File** button.
+- **Image Gallery (`/gallery`)**: Opens the multi-image gallery with **Download All** and individual image download buttons.
+- **File Bundle (`/multifile`)**: Opens the multi-document list and download buttons.
+- **Link Redirect (`/r` or direct URL)**: Supports permanent links as well as 1-hour expiring redirects.
 
 ---
 
@@ -53,11 +53,11 @@ When recipients open a QR code link, they are greeted with a sleek **4-Digit Pas
 - **QR Code Generation**: `qr-code-styling` for circular, custom-branded SVG QR codes
 - **QR Code Scanning**: `jsQR` (pure JS QR decoding from camera frames and image uploads)
 - **Routing**: React Router DOM (`/r`, `/view`, `/gallery`, `/viewfile`, `/multifile`)
-- **Security / Cryptography**: Web Cryptography API (`crypto.subtle` salted SHA-256 with fallback)
+- **Serverless Code Lookup**: Vercel Serverless Function (`/api/transfers`) with optional Upstash/Vercel KV persistence and local `localStorage` cache
 - **Icons**: Lucide React
 - **Cloud APIs**:
   - **ImgBB API**: For image and gallery hosting
-  - **GoFile.io API**: For secure file and multi-file document hosting
+  - **GoFile.io API**: For file and multi-file document hosting
 
 ---
 
@@ -78,7 +78,7 @@ To start the development server:
 ```bash
 npm run dev
 ```
-The application will be available at `http://localhost:5173`.
+The application will be available at `http://localhost:5177`.
 
 ### Building for Production
 To build the optimized production version:

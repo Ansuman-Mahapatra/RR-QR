@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCodeStyling from 'qr-code-styling';
-import { Download, Loader2, Sparkles, Upload, Image as ImageIcon, X } from 'lucide-react';
-import PinInputControl from './components/PinInputControl';
+import { Download, Loader2, Sparkles, Upload, Image as ImageIcon, X, Hash } from 'lucide-react';
 import PinDisplayCard from './components/PinDisplayCard';
-import { generateRandomPin, hashPin, saveTransferRecord } from './utils/security';
+import { generateShareCode, saveTransferRecord } from './utils/security';
 import './index.css';
 
 const IMGBB_KEY = '1ee54d2dcc1b17afca1931ceed340d2f';
@@ -22,10 +21,8 @@ export default function MultiImageTab({ dotColor, bgColor }: MultiImageTabProps)
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
 
-  // 4-Digit Passcode state - dynamically generated upon creation
-  const [pin, setPin] = useState('');
-  const [pinEnabled, setPinEnabled] = useState(true);
-  const [isCustomPin, setIsCustomPin] = useState(false);
+  // 6-Digit Share Code state - generated upon creation
+  const [shareCode, setShareCode] = useState('');
 
   const qrRef = useRef<HTMLDivElement>(null);
   const qrCode = useRef<QRCodeStyling | null>(null);
@@ -87,33 +84,22 @@ export default function MultiImageTab({ dotColor, bgColor }: MultiImageTabProps)
         setProgress(Math.round(((i + 1) / files.length) * 100));
       }
 
-      // Generate dynamic PIN upon creation
-      let dynamicPin = '';
-      let codeHash = '';
-      if (pinEnabled) {
-        dynamicPin = (isCustomPin && pin.trim().length === 4) ? pin.trim() : generateRandomPin();
-        setPin(dynamicPin);
-        codeHash = await hashPin(dynamicPin);
-      } else {
-        setPin('');
-      }
+      const generatedCode = generateShareCode();
+      setShareCode(generatedCode);
 
-      const codeParam = codeHash ? `&c=${codeHash}` : '';
       const currentDomain = window.location.origin;
       const encoded = btoa(JSON.stringify(uploadedUrls));
-      const finalQrUrl = `${currentDomain}/gallery?imgs=${encoded}${codeParam}`;
+      const finalQrUrl = `${currentDomain}/gallery?imgs=${encoded}`;
 
       setEncodedUrl(finalQrUrl);
 
-      if (dynamicPin) {
-        saveTransferRecord({
-          pin: dynamicPin,
-          url: finalQrUrl,
-          type: 'gallery',
-          title: `${files.length} Images Gallery`,
-          createdAt: Date.now(),
-        });
-      }
+      await saveTransferRecord({
+        code: generatedCode,
+        url: finalQrUrl,
+        type: 'gallery',
+        title: `${files.length} Images Gallery`,
+        createdAt: Date.now(),
+      });
 
       setIsGenerated(true);
     } catch (err: any) {
@@ -141,8 +127,8 @@ export default function MultiImageTab({ dotColor, bgColor }: MultiImageTabProps)
   }, [isGenerated, encodedUrl, dotColor, bgColor]);
 
   const handleDownloadQR = () => {
-    const pinSuffix = pinEnabled && pin ? `-[PIN-${pin}]` : '';
-    qrCode.current?.download({ name: `RR-gallery-qr${pinSuffix}`, extension: 'png' });
+    const codeSuffix = shareCode ? `-[CODE-${shareCode}]` : '';
+    qrCode.current?.download({ name: `RR-gallery-qr${codeSuffix}`, extension: 'png' });
   };
 
   return (
@@ -178,19 +164,13 @@ export default function MultiImageTab({ dotColor, bgColor }: MultiImageTabProps)
           </div>
         )}
 
-        {/* Dynamic 4-Digit Passcode Control */}
-        <PinInputControl
-          pin={pin}
-          setPin={(newPin) => { setPin(newPin); setIsGenerated(false); }}
-          enabled={pinEnabled}
-          setEnabled={(val) => { setPinEnabled(val); setIsGenerated(false); }}
-          isCustom={isCustomPin}
-          setIsCustom={setIsCustomPin}
-          description="A 4-digit code will be generated upon creation to unlock the gallery."
-        />
+        <div className="share-code-info-pill">
+          <Hash size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+          <span>A 6-digit share code will be generated automatically so recipients can open the gallery even without scanning the QR.</span>
+        </div>
 
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', lineHeight: 1.6, padding: '0.75rem 1rem', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', border: '1px solid var(--input-border)' }}>
-          🖼 Whoever scans this QR will unlock all images in a <strong style={{ color: 'var(--text-main)' }}>gallery</strong> with individual download buttons.
+          🖼 Whoever scans this QR or enters the 6-digit code will open all images in a <strong style={{ color: 'var(--text-main)' }}>gallery</strong> with individual download buttons.
         </p>
 
         {/* Upload progress */}
@@ -241,16 +221,15 @@ export default function MultiImageTab({ dotColor, bgColor }: MultiImageTabProps)
               <div ref={qrRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }} />
             </div>
 
-            {pinEnabled && pin && (
+            {shareCode && (
               <PinDisplayCard
-                pin={pin}
+                code={shareCode}
                 designationType="gallery"
-                note="Generated dynamically with this QR. Recipient must enter this code to unlock the gallery view."
               />
             )}
 
             <div style={{ background: 'rgba(99,102,241,0.1)', color: '#818cf8', padding: '0.5rem 1rem', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 500 }}>
-              🖼 {files.length} image{files.length > 1 ? 's' : ''} — Scan & enter PIN to open
+              🖼 {files.length} image{files.length > 1 ? 's' : ''} ready to view &amp; download
             </div>
             <button className="btn-primary" onClick={handleDownloadQR} style={{ background: '#10b981' }}>
               <Download size={20} /> Download QR PNG

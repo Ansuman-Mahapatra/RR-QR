@@ -1,47 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, Download } from 'lucide-react';
-import PasscodeGate from './components/PasscodeGate';
 import './index.css';
 
 export default function ViewFile() {
   const [searchParams] = useSearchParams();
-  const [fileUrl, setFileUrl] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [isUnlocked, setIsUnlocked] = useState(false);
 
-  const codeParam = searchParams.get('c');
-  const isAlreadyUnlocked = searchParams.get('unlocked') === '1';
-
-  useEffect(() => {
+  const { fileUrl, fileName } = useMemo(() => {
     const f = searchParams.get('f');
     const name = searchParams.get('name');
-    if (f) setFileUrl(decodeURIComponent(f));
-    if (name) setFileName(decodeURIComponent(name));
-
-    if (!codeParam || isAlreadyUnlocked) {
-      setIsUnlocked(true);
-    }
-  }, [searchParams, codeParam, isAlreadyUnlocked]);
+    return {
+      fileUrl: f ? decodeURIComponent(f) : '',
+      fileName: name ? decodeURIComponent(name) : '',
+    };
+  }, [searchParams]);
 
   if (!fileUrl) {
     return (
       <div className="app-container" style={{ textAlign: 'center', marginTop: '20vh' }}>
         <p style={{ color: 'var(--text-muted)' }}>Invalid file link.</p>
       </div>
-    );
-  }
-
-  // Passcode gate check: only show if passcode is required AND not already unlocked
-  if (codeParam && !isUnlocked && !isAlreadyUnlocked) {
-    return (
-      <PasscodeGate
-        expectedHash={codeParam}
-        designationType="file"
-        title="Protected File Download"
-        subtitle={`Enter the 4-digit code provided by the sender to unlock and download "${fileName || 'this file'}".`}
-        onSuccess={() => setIsUnlocked(true)}
-      />
     );
   }
 
@@ -52,7 +30,7 @@ export default function ViewFile() {
           File Download
         </h1>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', padding: '0.4rem 1rem', borderRadius: '12px', marginTop: '0.5rem', background: 'rgba(16,185,129,0.1)', color: '#34d399' }}>
-          <Download size={14} /> File Access Unlocked
+          <Download size={14} /> Ready for Download
         </div>
       </div>
 

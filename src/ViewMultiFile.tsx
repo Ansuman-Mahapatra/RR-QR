@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Download, FileText } from 'lucide-react';
-import PasscodeGate from './components/PasscodeGate';
 import './index.css';
 
 interface FileData {
@@ -11,31 +10,22 @@ interface FileData {
 
 export default function ViewMultiFile() {
   const [searchParams] = useSearchParams();
-  const [files, setFiles] = useState<FileData[]>([]);
-  const [status, setStatus] = useState<'loading' | 'valid' | 'invalid'>('loading');
-  const [isUnlocked, setIsUnlocked] = useState(false);
 
-  const codeParam = searchParams.get('c');
-  const isAlreadyUnlocked = searchParams.get('unlocked') === '1';
-
-  useEffect(() => {
+  const { files, isValid } = useMemo(() => {
     const data = searchParams.get('data');
-    if (!data) { setStatus('invalid'); return; }
+    if (!data) return { files: [] as FileData[], isValid: false };
     try {
-      const decoded: FileData[] = JSON.parse(decodeURIComponent(atob(data)));
-      if (!Array.isArray(decoded) || decoded.length === 0) throw new Error();
-      setFiles(decoded);
-      setStatus('valid');
+      const decoded: unknown = JSON.parse(decodeURIComponent(atob(data)));
+      if (!Array.isArray(decoded) || decoded.length === 0) {
+        return { files: [] as FileData[], isValid: false };
+      }
+      return { files: decoded as FileData[], isValid: true };
     } catch {
-      setStatus('invalid');
+      return { files: [] as FileData[], isValid: false };
     }
+  }, [searchParams]);
 
-    if (!codeParam || isAlreadyUnlocked) {
-      setIsUnlocked(true);
-    }
-  }, [searchParams, codeParam, isAlreadyUnlocked]);
-
-  if (status === 'invalid') {
+  if (!isValid) {
     return (
       <div className="app-container" style={{ marginTop: '10vh' }}>
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '4rem 2rem', gridTemplateColumns: '1fr' }}>
@@ -47,26 +37,13 @@ export default function ViewMultiFile() {
     );
   }
 
-  // Passcode gate check: only show if passcode required AND not already unlocked
-  if (codeParam && !isUnlocked && !isAlreadyUnlocked) {
-    return (
-      <PasscodeGate
-        expectedHash={codeParam}
-        designationType="file"
-        title="Protected File Bundle"
-        subtitle={`Enter the 4-digit code provided by the sender to access and download ${files.length > 0 ? `these ${files.length} documents` : 'these files'}.`}
-        onSuccess={() => setIsUnlocked(true)}
-      />
-    );
-  }
-
   return (
     <div className="app-container" style={{ marginTop: '5vh', paddingBottom: '4rem' }}>
       <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
         <h1 style={{ background: 'linear-gradient(to right, #818cf8, #c084fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontSize: '2.5rem' }}>
           File Bundle
         </h1>
-        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>{files.length} file{files.length > 1 ? 's' : ''} unlocked via Passcode</p>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>{files.length} file{files.length > 1 ? 's' : ''} shared via RR QR</p>
       </div>
 
       <div className="glass-card" style={{ maxWidth: '600px', margin: '0 auto', gridTemplateColumns: '1fr', padding: '2rem' }}>

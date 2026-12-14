@@ -1,13 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCodeStyling from 'qr-code-styling';
-import { Download, Clock, Loader2, Sparkles, Globe, Link2, Image as ImageIcon, FileText, ArrowLeft } from 'lucide-react';
+import { Download, Clock, Loader2, Sparkles, Globe, Link2, Image as ImageIcon, FileText, ArrowLeft, Hash } from 'lucide-react';
 import ImageTab from './ImageTab';
 import FileTab from './FileTab';
 import WelcomeScreen from './components/WelcomeScreen';
 import ReceiveScreen from './components/ReceiveScreen';
-import PinInputControl from './components/PinInputControl';
 import PinDisplayCard from './components/PinDisplayCard';
-import { generateRandomPin, hashPin, saveTransferRecord } from './utils/security';
+import { generateShareCode, saveTransferRecord } from './utils/security';
 import './index.css';
 
 export default function App() {
@@ -25,10 +24,8 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGenerated, setIsGenerated] = useState(false);
 
-  // 4-Digit Passcode state - generated upon creation
-  const [pin, setPin] = useState('');
-  const [pinEnabled, setPinEnabled] = useState(true);
-  const [isCustomPin, setIsCustomPin] = useState(false);
+  // 6-Digit Share Code state - generated upon creation for camera-free access
+  const [shareCode, setShareCode] = useState('');
 
   const qrRef = useRef<HTMLDivElement>(null);
   const qrCode = useRef<QRCodeStyling | null>(null);
@@ -47,52 +44,35 @@ export default function App() {
     setIsGenerating(true);
     setIsGenerated(false);
 
-    // Code generated during QR code generation (not previously generated)
-    let dynamicPin = '';
-    let codeHash = '';
+    const generatedCode = generateShareCode();
+    setShareCode(generatedCode);
 
-    if (pinEnabled) {
-      dynamicPin = (isCustomPin && pin.trim().length === 4) ? pin.trim() : generateRandomPin();
-      setPin(dynamicPin);
-      codeHash = await hashPin(dynamicPin);
+    const origin = window.location.origin;
+    let targetQrUrl: string;
+
+    if (mode === 'expiring') {
+      const timeMs = Date.now() + 1 * 60 * 60 * 1000;
+      setExpiryTime(timeMs);
+      targetQrUrl = `${origin}/r?t=${encodeURIComponent(finalUrl)}&e=${timeMs}&m=expiring`;
     } else {
-      setPin('');
+      setExpiryTime(null);
+      targetQrUrl = finalUrl;
     }
 
+    setEncodedUrl(targetQrUrl);
+
+    await saveTransferRecord({
+      code: generatedCode,
+      url: targetQrUrl,
+      type: 'link',
+      title: finalUrl,
+      createdAt: Date.now(),
+    });
+
     setTimeout(() => {
-      const origin = window.location.origin;
-      let targetQrUrl = '';
-
-      if (mode === 'expiring') {
-        const timeMs = Date.now() + 1 * 60 * 60 * 1000;
-        setExpiryTime(timeMs);
-        const codeQuery = codeHash ? `&c=${codeHash}` : '';
-        targetQrUrl = `${origin}/r?t=${encodeURIComponent(finalUrl)}&e=${timeMs}${codeQuery}&m=expiring`;
-      } else {
-        setExpiryTime(null);
-        if (codeHash) {
-          targetQrUrl = `${origin}/r?t=${encodeURIComponent(finalUrl)}&c=${codeHash}&m=direct`;
-        } else {
-          targetQrUrl = finalUrl;
-        }
-      }
-
-      setEncodedUrl(targetQrUrl);
-
-      // Save to local registry for direct PIN lookup on receive page
-      if (dynamicPin) {
-        saveTransferRecord({
-          pin: dynamicPin,
-          url: targetQrUrl,
-          type: 'link',
-          title: finalUrl,
-          createdAt: Date.now(),
-        });
-      }
-
       setIsGenerating(false);
       setIsGenerated(true);
-    }, 1200);
+    }, 600);
   };
 
   useEffect(() => {
@@ -113,9 +93,9 @@ export default function App() {
   }, [isGenerated, encodedUrl, dotColor, bgColor]);
 
   const handleDownload = () => {
-    const pinSuffix = pinEnabled && pin ? `-[PIN-${pin}]` : '';
+    const codeSuffix = shareCode ? `-[CODE-${shareCode}]` : '';
     qrCode.current?.download({
-      name: mode === 'expiring' ? `RR-1hr-qr${pinSuffix}` : `RR-permanent-qr${pinSuffix}`,
+      name: mode === 'expiring' ? `RR-1hr-qr${codeSuffix}` : `RR-permanent-qr${codeSuffix}`,
       extension: "png"
     });
   };
@@ -156,7 +136,7 @@ export default function App() {
             Send &amp; Generate QR
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
-            Codes are dynamically generated upon creation
+            Every QR comes with a 6-digit share code for camera-free access
           </p>
         </div>
         <div style={{ width: '100px' }} />
@@ -212,21 +192,15 @@ export default function App() {
                 placeholder="Paste your link here (e.g. google.com)" />
             </div>
 
-            {/* Dynamic 4-Digit Passcode Control (Generated upon creation) */}
-            <PinInputControl
-              pin={pin}
-              setPin={(newPin) => { setPin(newPin); setIsGenerated(false); }}
-              enabled={pinEnabled}
-              setEnabled={(val) => { setPinEnabled(val); setIsGenerated(false); }}
-              isCustom={isCustomPin}
-              setIsCustom={setIsCustomPin}
-              description="A fresh 4-digit code will be generated dynamically when you click Generate."
-            />
+            <div className="share-code-info-pill">
+              <Hash size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+              <span>A 6-digit share code will be generated automatically so recipients can access this link even without a working camera.</span>
+            </div>
 
             <button className="btn-primary" onClick={handleGenerate}
               disabled={isGenerating || !url.trim()}
               style={{ width: '100%', marginBottom: '1rem', opacity: (!url.trim() || isGenerating) ? 0.7 : 1 }}>
-              {isGenerating ? <><Loader2 size={20} className="spin" />Generating QR & Code...</> : <><Sparkles size={20} />Generate QR Code</>}
+              {isGenerating ? <><Loader2 size={20} className="spin" />Generating QR &amp; Code...</> : <><Sparkles size={20} />Generate QR Code</>}
             </button>
 
             <div className="color-pickers">
@@ -251,7 +225,7 @@ export default function App() {
             {isGenerating && (
               <div style={{ textAlign: 'center', color: 'var(--primary)', padding: '2rem' }}>
                 <Loader2 size={64} className="spin" style={{ marginBottom: '1rem' }} />
-                <p>Encoding link & generating dynamic 4-digit code...</p>
+                <p>Encoding link &amp; creating 6-digit share code...</p>
               </div>
             )}
             {isGenerated && (
@@ -260,12 +234,11 @@ export default function App() {
                   <div ref={qrRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }} />
                 </div>
 
-                {pinEnabled && pin && (
+                {shareCode && (
                   <PinDisplayCard
-                    pin={pin}
+                    code={shareCode}
                     designationType="link"
                     customDesignation={mode === 'expiring' ? '1-Hour Expiring' : 'Permanent Link'}
-                    note="Code generated dynamically with this QR. Share with recipient to unlock."
                   />
                 )}
 

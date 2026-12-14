@@ -420,26 +420,41 @@ body {
 
 .pin-digit-boxes {
   display: flex;
-  gap: 0.65rem;
+  gap: 0.45rem;
   justify-content: center;
   margin: 0.5rem 0;
+  width: 100%;
+  flex-wrap: nowrap;
 }
 
 .pin-box {
-  width: 46px;
-  height: 52px;
+  width: 40px;
+  height: 48px;
   background: rgba(99, 102, 241, 0.1);
   border: 2px solid rgba(99, 102, 241, 0.4);
-  border-radius: 12px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: monospace;
-  font-size: 1.6rem;
+  font-size: 1.35rem;
   font-weight: 800;
   color: #c7d2fe;
   text-shadow: 0 0 12px rgba(99, 102, 241, 0.5);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.share-code-info-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  color: #c7d2fe;
+  line-height: 1.45;
 }
 
 .pin-copy-btn {
@@ -538,24 +553,41 @@ body {
 
 .gate-inputs-container {
   display: flex;
-  gap: 0.85rem;
+  gap: 0.6rem;
   justify-content: center;
   margin: 1.5rem 0 1rem 0;
 }
 
 .gate-digit-input {
-  width: 56px;
-  height: 68px;
+  width: 50px;
+  height: 62px;
   background: var(--input-bg);
   border: 2px solid var(--input-border);
-  border-radius: 16px;
+  border-radius: 14px;
   color: var(--text-main);
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 700;
   text-align: center;
   font-family: monospace;
   transition: all 0.2s ease;
   outline: none;
+}
+
+@media (max-width: 520px) {
+  .gate-inputs-container {
+    gap: 0.4rem;
+  }
+  .gate-digit-input {
+    width: 42px;
+    height: 54px;
+    font-size: 1.45rem;
+    border-radius: 11px;
+  }
+  .pin-box {
+    width: 34px;
+    height: 44px;
+    font-size: 1.2rem;
+  }
 }
 
 .gate-digit-input:focus {
